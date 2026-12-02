@@ -21,6 +21,12 @@ export type GlobalInvocationInterceptor<A = any> = (
 export interface GlobalInvocationHook<A = any> {
   readonly hasInterceptors: boolean;
   intercept(interceptor: GlobalInvocationInterceptor<A>): () => void;
+  // Earlier compatible registries expose only intercept and invoke.
+  callOriginal?<F extends GlobalInvocationTarget>(
+    target: F,
+    receiver: ThisParameterType<F>,
+    args: Parameters<F>,
+  ): ReturnType<F>;
   invoke<F extends GlobalInvocationTarget>(
     target: F,
     thisArg: ThisParameterType<F>,
@@ -59,6 +65,21 @@ class InvocationHook<A = any> implements GlobalInvocationHook<A> {
   }
 
   private interceptors: GlobalInvocationInterceptor<A>[] = [];
+  private originalCall?: { receiver: unknown; args: unknown[] };
+
+  callOriginal<F extends GlobalInvocationTarget>(
+    target: F,
+    receiver: ThisParameterType<F>,
+    args: Parameters<F>,
+  ): ReturnType<F> {
+    const previous = this.originalCall;
+    this.originalCall = { receiver, args };
+    try {
+      return Reflect.apply(target, receiver, args);
+    } finally {
+      this.originalCall = previous;
+    }
+  }
 
   get hasInterceptors(): boolean {
     return this.interceptors.length > 0;
@@ -92,6 +113,18 @@ class InvocationHook<A = any> implements GlobalInvocationHook<A> {
     args: Parameters<F>,
     additional: A,
   ): ReturnType<F> {
+    // A manual wrapper may forward directly to this same hook in a transformed
+    // SDK method. Consume only that call so the method's own calls still run hooks.
+    const original = this.originalCall;
+    if (
+      original &&
+      original.receiver === thisArg &&
+      original.args.length === args.length &&
+      original.args.every((value, index) => Object.is(value, args[index]))
+    ) {
+      this.originalCall = undefined;
+      return Reflect.apply(target, thisArg, args);
+    }
     const interceptors = this.interceptors;
     if (interceptors.length === 0) {
       return Reflect.apply(target, thisArg, args) as ReturnType<F>;

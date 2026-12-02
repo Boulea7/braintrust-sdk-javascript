@@ -25,3 +25,37 @@ it("defines sync and async wrapping contracts without tracing configuration", as
     }),
   ).toBe("AB");
 });
+
+it("leaves nested and independent calls to the same method intercepted", () => {
+  const { method } = defineInterceptor(randomUUID(), {
+    method: channel<[object], void>({ channelName: "method" }),
+  });
+  const receiver = { kind: "resource" };
+  const request = { model: "test" };
+  const observed: unknown[] = [];
+  method.intercept((target, self, args) => {
+    observed.push([self, args[0]]);
+    return Reflect.apply(target, self, args);
+  });
+  const call = method.bindOriginal(function (this: object, value: object) {
+    // The receiver and argument must both match the forwarded invocation.
+    method.invoke(() => {}, null, [value], {});
+    method.invoke(() => {}, this, [receiver], {});
+    method.invoke(
+      () => {
+        method.invoke(() => {}, this, [value], {});
+      },
+      this,
+      [value],
+      {},
+    );
+  }, receiver);
+  call(request);
+  method.invoke(() => {}, receiver, [request], {});
+  expect(observed).toEqual([
+    [null, request],
+    [receiver, receiver],
+    [receiver, request],
+    [receiver, request],
+  ]);
+});

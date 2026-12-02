@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { newGlobalInvocationHook } from "./global-instrumentation-hooks";
 import { openAIChannels } from "./instrumentation/providers/openai-interceptors";
 import { wrapOpenAI } from "./wrappers/oai";
 import {
@@ -69,6 +70,61 @@ describe("OpenAI API promise wrappers", () => {
     await expect(wrapped).resolves.toEqual({ value: "parsed" });
     expect(tracedWithResponseCalls).toBe(0);
     expect(tracedAsResponseCalls).toBe(1);
+  });
+
+  it("observes a manually wrapped and transformed create call once", async () => {
+    const channel = openAIChannels.chatCompletionsCreate;
+    const hook = newGlobalInvocationHook(
+      `orchestrion:openai:${channel.channelName}`,
+    );
+    const observed: unknown[] = [];
+    const received: unknown[] = [];
+    const remove = channel.intercept((target, receiver, args, additional) => {
+      observed.push(additional.span_info);
+      return Reflect.apply(target, receiver, args);
+    });
+    const resource = {
+      create(
+        params: { messages: unknown; span_info?: { name: string } },
+        options?: unknown,
+      ) {
+        // This is the call emitted by the automatic instrumentation loader.
+        return hook.invoke(
+          (body, requestOptions) => {
+            received.push([body, requestOptions]);
+            return apiPromise({ choices: [] }, "req");
+          },
+          this,
+          [params, options],
+          { moduleVersion: "7.0.0" },
+        );
+      },
+    };
+    try {
+      const client = wrapOpenAI({
+        chat: { completions: resource },
+        embeddings: { create: () => apiPromise({ data: [] }, "req_embed") },
+        moderations: {
+          create: () => apiPromise({ results: [] }, "req_moderation"),
+        },
+      });
+      const spanInfo = { name: "custom" };
+      const options = { timeout: 10 };
+      const result = client.chat.completions.create(
+        { messages: [], span_info: spanInfo },
+        options,
+      );
+      expect(received).toEqual([]);
+      expect((await result.asResponse()).bodyUsed).toBe(false);
+      await expect(result.withResponse()).resolves.toMatchObject({
+        request_id: "req",
+      });
+      expect(received).toEqual([[{ messages: [] }, options]]);
+      expect(observed).toEqual([spanInfo]);
+      expect(Reflect.get(client.chat.completions, "parse")).toBeUndefined();
+    } finally {
+      remove();
+    }
   });
 
   it("invokes the OpenAI hook for asResponse-only calls", async () => {

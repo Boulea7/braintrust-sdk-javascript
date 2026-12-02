@@ -90,12 +90,22 @@ function wrapOpenAIv4<T extends OpenAILike>(openai: T): T {
   const completionProxy = new Proxy(typedOpenai.chat.completions, {
     get(target, name, receiver) {
       const baseVal = Reflect.get(target, name, receiver);
+      if (typeof baseVal !== "function") return baseVal;
       if (name === "create") {
-        return wrapChatCompletion(baseVal.bind(target));
+        return wrapChatCompletion(
+          openAIChannels.chatCompletionsCreate.bindOriginal(baseVal, target),
+        );
       } else if (name === "parse") {
-        return wrapBetaChatCompletionParse(baseVal.bind(target));
+        return wrapBetaChatCompletionParse(
+          openAIChannels.betaChatCompletionsParse.bindOriginal(baseVal, target),
+        );
       } else if (name === "stream") {
-        return wrapBetaChatCompletionStream(baseVal.bind(target));
+        return wrapBetaChatCompletionStream(
+          openAIChannels.betaChatCompletionsStream.bindOriginal(
+            baseVal,
+            target,
+          ),
+        );
       }
       return baseVal;
     },
@@ -113,11 +123,11 @@ function wrapOpenAIv4<T extends OpenAILike>(openai: T): T {
   const embeddingProxy = createEndpointProxy<
     OpenAIEmbeddingCreateParams,
     OpenAIEmbeddingResponse
-  >(typedOpenai.embeddings, wrapEmbeddings);
+  >(typedOpenai.embeddings, wrapEmbeddings, openAIChannels.embeddingsCreate);
   const moderationProxy = createEndpointProxy<
     OpenAIModerationCreateParams,
     OpenAIModerationResponse
-  >(typedOpenai.moderations, wrapModerations);
+  >(typedOpenai.moderations, wrapModerations, openAIChannels.moderationsCreate);
   const decisionsProxy =
     typedOpenai.decisions &&
     new Proxy(typedOpenai.decisions, {
@@ -136,7 +146,7 @@ function wrapOpenAIv4<T extends OpenAILike>(openai: T): T {
                   >(allParams)
                 : { params: allParams, span_info: undefined };
             return openAIChannels.decisionsCreate.invoke(
-              value,
+              openAIChannels.decisionsCreate.bindOriginal(value, target),
               target,
               [params, options],
               { span_info },
@@ -153,10 +163,21 @@ function wrapOpenAIv4<T extends OpenAILike>(openai: T): T {
       {
         get(target, name, receiver) {
           const baseVal = Reflect.get(target, name, receiver);
+          if (typeof baseVal !== "function") return baseVal;
           if (name === "parse") {
-            return wrapBetaChatCompletionParse(baseVal.bind(target));
+            return wrapBetaChatCompletionParse(
+              openAIChannels.betaChatCompletionsParse.bindOriginal(
+                baseVal,
+                target,
+              ),
+            );
           } else if (name === "stream") {
-            return wrapBetaChatCompletionStream(baseVal.bind(target));
+            return wrapBetaChatCompletionStream(
+              openAIChannels.betaChatCompletionsStream.bindOriginal(
+                baseVal,
+                target,
+              ),
+            );
           }
           return baseVal;
         },
@@ -201,9 +222,14 @@ function wrapOpenAIv4<T extends OpenAILike>(openai: T): T {
               OpenAIMediaParams,
               SpanInfo["span_info"]
             >(allParams);
-            return channel.invoke(value, target, [params, options], {
-              span_info,
-            });
+            return channel.invoke(
+              channel.bindOriginal(value, target),
+              target,
+              [params, options],
+              {
+                span_info,
+              },
+            );
           };
         return typeof value === "function" ? value.bind(target) : value;
       },
@@ -415,12 +441,15 @@ function createEndpointProxy<T, R>(
     create: (params: T, options?: unknown) => APIPromise<R>,
     // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
   ) => Function,
+  channel:
+    | typeof openAIChannels.embeddingsCreate
+    | typeof openAIChannels.moderationsCreate,
 ) {
   return new Proxy(target, {
     get(target, name, receiver) {
       const baseVal = Reflect.get(target, name, receiver);
       if (name === "create") {
-        return wrapperFn(baseVal.bind(target));
+        return wrapperFn(channel.bindOriginal(baseVal, target));
       }
       return baseVal;
     },

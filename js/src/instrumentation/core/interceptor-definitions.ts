@@ -32,6 +32,10 @@ type Interceptor<T extends AnySpec> = (
 ) => ReturnOf<T>;
 type InvocationChannel<T extends AnySpec> = T & {
   intercept(interceptor: Interceptor<T>): () => void;
+  bindOriginal<F extends (this: any, ...args: any[]) => any>(
+    target: F,
+    receiver: ThisParameterType<F>,
+  ): OmitThisParameter<F>;
   invoke<F extends (this: any, ...args: any[]) => ReturnOf<T>>(
     target: F,
     receiver: ThisParameterType<F>,
@@ -64,6 +68,14 @@ export function defineInterceptor<T extends Record<string, AnySpec>>(
           ...spec,
           intercept: (interceptor: Interceptor<AnySpec>) =>
             newGlobalInvocationHook(name).intercept(interceptor),
+          bindOriginal:
+            (target: (...args: any[]) => any, receiver: unknown) =>
+            (...args: any[]) => {
+              const hook = newGlobalInvocationHook(name);
+              return typeof hook.callOriginal === "function"
+                ? hook.callOriginal(target, receiver, args)
+                : Reflect.apply(target, receiver, args);
+            },
           invoke: (
             target: (...args: any[]) => any,
             receiver: unknown,

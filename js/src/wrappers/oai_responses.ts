@@ -27,22 +27,22 @@ export function responsesProxy(openai: any): any {
     get(target, name, receiver) {
       if (name === "create" && typeof target.create === "function") {
         return wrapResponsesAsync(
-          target.create.bind(target),
+          openAIChannels.responsesCreate.bindOriginal(target.create, target),
           openAIChannels.responsesCreate,
         );
       } else if (name === "stream" && typeof target.stream === "function") {
         return wrapResponsesSyncStream(
-          target.stream.bind(target),
+          openAIChannels.responsesStream.bindOriginal(target.stream, target),
           openAIChannels.responsesStream,
         );
       } else if (name === "parse" && typeof target.parse === "function") {
         return wrapResponsesAsync(
-          target.parse.bind(target),
+          openAIChannels.responsesParse.bindOriginal(target.parse, target),
           openAIChannels.responsesParse,
         );
       } else if (name === "compact" && typeof target.compact === "function") {
         return wrapResponsesAsync(
-          target.compact.bind(target),
+          openAIChannels.responsesCompact.bindOriginal(target.compact, target),
           openAIChannels.responsesCompact,
         );
       }

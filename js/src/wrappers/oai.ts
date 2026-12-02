@@ -377,39 +377,15 @@ function wrapChatCompletion<
     };
 
     const ensureExecuted = (): Promise<EnhancedResponse<C>> => {
-      if (!executionPromise) {
-        executionPromise = (async (): Promise<EnhancedResponse<C>> => {
-          const traceContext = createChannelContext(
-            openAIChannels.chatCompletionsCreate,
-            params,
-            span_info,
-          );
-
-          if (params.stream) {
-            const completionPromise =
-              // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-              getAPIPromise() as APIPromise<OpenAIChatStream>;
-            const { data, response, request_id } = await invokeWithResponse(
-              openAIChannels.chatCompletionsCreate,
-              traceContext,
-              completionPromise,
-            );
-            // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-            return { data: data as C, response, request_id };
-          }
-
-          const completionResponse =
-            // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-            getAPIPromise() as APIPromise<OpenAIChatCompletion>;
-          const { data, response, request_id } = await invokeWithResponse(
-            openAIChannels.chatCompletionsCreate,
-            traceContext,
-            completionResponse,
-          );
-          // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-          return { data: data as C, response, request_id };
-        })();
-      }
+      executionPromise ??= invokeWithResponse(
+        openAIChannels.chatCompletionsCreate,
+        createChannelContext(
+          openAIChannels.chatCompletionsCreate,
+          params,
+          span_info,
+        ),
+        getAPIPromise,
+      );
       return executionPromise;
     };
 
@@ -423,7 +399,7 @@ function wrapChatCompletion<
             params,
             span_info,
           ),
-          getAPIPromise(),
+          getAPIPromise,
         ),
       getAPIPromise,
     );
@@ -481,7 +457,7 @@ function wrapApiCreateWithChannel<
       if (!executionPromise) {
         executionPromise = (async () => {
           const traceContext = createChannelContext(channel, params, span_info);
-          return invokeWithResponse(channel, traceContext, getAPIPromise());
+          return invokeWithResponse(channel, traceContext, getAPIPromise);
         })();
       }
       return executionPromise;
@@ -492,7 +468,7 @@ function wrapApiCreateWithChannel<
         invokeAsResponse(
           channel,
           createChannelContext(channel, params, span_info),
-          getAPIPromise(),
+          getAPIPromise,
         ),
       getAPIPromise,
     );

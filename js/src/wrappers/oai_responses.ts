@@ -90,7 +90,7 @@ function wrapResponsesAsync<
       if (!executionPromise) {
         executionPromise = (async () => {
           const traceContext = createChannelContext(channel, params, span_info);
-          return invokeWithResponse(channel, traceContext, getAPIPromise());
+          return invokeWithResponse(channel, traceContext, getAPIPromise);
         })();
       }
 
@@ -103,7 +103,7 @@ function wrapResponsesAsync<
         invokeAsResponse(
           channel,
           createChannelContext(channel, params, span_info),
-          getAPIPromise(),
+          getAPIPromise,
         ),
       getAPIPromise,
     );

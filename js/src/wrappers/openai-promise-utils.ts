@@ -54,7 +54,7 @@ export async function invokeWithResponse<
 >(
   channel: TChannel,
   traceContext: ChannelContext<TChannel>,
-  apiPromise: APIPromise<TResult>,
+  getAPIPromise: () => APIPromise<TResult>,
 ): Promise<EnhancedResponse<TResult>> {
   let enhancedResponse: EnhancedResponse<TResult> | undefined;
   const invoke = channel.invoke as <T>(
@@ -66,7 +66,7 @@ export async function invokeWithResponse<
 
   const data = await invoke(
     async () => {
-      enhancedResponse = await apiPromise.withResponse();
+      enhancedResponse = await getAPIPromise().withResponse();
       traceContext.responseInfo!.response = enhancedResponse.response;
       return enhancedResponse.data;
     },
@@ -92,7 +92,7 @@ export async function invokeAsResponse<
 >(
   channel: TChannel,
   traceContext: ChannelContext<TChannel>,
-  apiPromise: APIPromise<TResult>,
+  getAPIPromise: () => APIPromise<TResult>,
 ): Promise<Response> {
   const invoke = channel.invoke as <T>(
     call: () => T,
@@ -104,7 +104,7 @@ export async function invokeAsResponse<
   let response: Response | undefined;
   await invoke(
     async () => {
-      response = await apiPromise.asResponse();
+      response = await getAPIPromise().asResponse();
       traceContext.responseInfo!.response = response;
       return undefined;
     },

@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { describe, expect, it } from "vite-plus/test";
 import { newGlobalInvocationHook } from "./global-instrumentation-hooks";
 import { openAIChannels } from "./instrumentation/providers/openai-interceptors";
@@ -79,9 +80,12 @@ describe("OpenAI API promise wrappers", () => {
     );
     const observed: unknown[] = [];
     const received: unknown[] = [];
+    const context = new AsyncLocalStorage<unknown>();
     const remove = channel.intercept((target, receiver, args, additional) => {
       observed.push(additional.span_info);
-      return Reflect.apply(target, receiver, args);
+      return context.run(additional.span_info, () =>
+        Reflect.apply(target, receiver, args),
+      );
     });
     const resource = {
       create(
@@ -91,7 +95,7 @@ describe("OpenAI API promise wrappers", () => {
         // This is the call emitted by the automatic instrumentation loader.
         return hook.invoke(
           (body, requestOptions) => {
-            received.push([body, requestOptions]);
+            received.push([body, requestOptions, context.getStore()]);
             return apiPromise({ choices: [] }, "req");
           },
           this,
@@ -119,7 +123,7 @@ describe("OpenAI API promise wrappers", () => {
       await expect(result.withResponse()).resolves.toMatchObject({
         request_id: "req",
       });
-      expect(received).toEqual([[{ messages: [] }, options]]);
+      expect(received).toEqual([[{ messages: [] }, options, spanInfo]]);
       expect(observed).toEqual([spanInfo]);
       expect(Reflect.get(client.chat.completions, "parse")).toBeUndefined();
     } finally {

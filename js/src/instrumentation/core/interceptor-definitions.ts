@@ -1,4 +1,7 @@
-import { newGlobalInvocationHook } from "../../global-instrumentation-hooks";
+import {
+  newGlobalInvocationHook,
+  type GlobalInvocationTarget,
+} from "../../global-instrumentation-hooks";
 
 type ChannelSpec<
   TArgs extends readonly unknown[],
@@ -32,7 +35,7 @@ type Interceptor<T extends AnySpec> = (
 ) => ReturnOf<T>;
 type InvocationChannel<T extends AnySpec> = T & {
   intercept(interceptor: Interceptor<T>): () => void;
-  bindOriginal<F extends (this: any, ...args: any[]) => any>(
+  bindOriginal<F extends GlobalInvocationTarget>(
     target: F,
     receiver: ThisParameterType<F>,
   ): OmitThisParameter<F>;
@@ -69,8 +72,11 @@ export function defineInterceptor<T extends Record<string, AnySpec>>(
           intercept: (interceptor: Interceptor<AnySpec>) =>
             newGlobalInvocationHook(name).intercept(interceptor),
           bindOriginal:
-            (target: (...args: any[]) => any, receiver: unknown) =>
-            (...args: any[]) => {
+            <F extends GlobalInvocationTarget>(
+              target: F,
+              receiver: ThisParameterType<F>,
+            ) =>
+            (...args: Parameters<F>) => {
               const hook = newGlobalInvocationHook(name);
               return typeof hook.callOriginal === "function"
                 ? hook.callOriginal(target, receiver, args)

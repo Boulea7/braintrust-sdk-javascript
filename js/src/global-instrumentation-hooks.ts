@@ -9,7 +9,7 @@ export const GLOBAL_INVOCATION_HOOK_BRAND =
 const registryBrand = Symbol.for(GLOBAL_INSTRUMENTATION_HOOKS_REGISTRY_BRAND);
 const invocationHookBrand = Symbol.for(GLOBAL_INVOCATION_HOOK_BRAND);
 
-type GlobalInvocationTarget = (this: any, ...args: any[]) => any;
+export type GlobalInvocationTarget = (this: any, ...args: any[]) => any;
 
 export type GlobalInvocationInterceptor<A = any> = (
   target: GlobalInvocationTarget,

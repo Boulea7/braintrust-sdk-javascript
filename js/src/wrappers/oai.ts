@@ -146,7 +146,7 @@ function wrapOpenAIv4<T extends OpenAILike>(openai: T): T {
                   >(allParams)
                 : { params: allParams, span_info: undefined };
             return openAIChannels.decisionsCreate.invoke(
-              openAIChannels.decisionsCreate.bindOriginal(value, target),
+              value,
               target,
               [params, options],
               { span_info },
@@ -222,14 +222,9 @@ function wrapOpenAIv4<T extends OpenAILike>(openai: T): T {
               OpenAIMediaParams,
               SpanInfo["span_info"]
             >(allParams);
-            return channel.invoke(
-              channel.bindOriginal(value, target),
-              target,
-              [params, options],
-              {
-                span_info,
-              },
-            );
+            return channel.invoke(value, target, [params, options], {
+              span_info,
+            });
           };
         return typeof value === "function" ? value.bind(target) : value;
       },
